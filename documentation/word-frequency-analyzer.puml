@@ -1,0 +1,145 @@
+@startuml
+title Word Frequency Analyzer - REST API Sequence Diagram
+
+skinparam BoxPadding 50
+skinparam ParticipantPadding 100
+skinparam ParticipantFontSize 14
+skinparam ParticipantFontStyle bold
+skinparam SequenceBoxBorderColor #4A90E2
+skinparam minClassWidth 150
+
+actor User
+
+box "Word Frequency Analyzer Service" #LightBlue
+    participant "    Controller    " as Controller
+    participant "    GlobalExceptionHandler    " as ExceptionHandler
+    participant "    Service    " as Service
+end box
+
+== Endpoint 1: Get Highest Frequency ==
+
+User -> Controller: POST /api/word-frequency/highest\n{"text": "The sun shines over the lake"}
+activate Controller
+
+Controller -> Controller: Validate request\n@Valid @NotBlank
+
+alt #LightCoral Validation fails (blank text)
+    Controller -> ExceptionHandler: MethodArgumentNotValidException
+    activate ExceptionHandler
+    ExceptionHandler -> ExceptionHandler: Extract validation errors\nfrom FieldError
+    ExceptionHandler --> Controller: ProblemDetail\n(400 BAD_REQUEST)
+    deactivate ExceptionHandler
+    Controller --> User: 400 Bad Request\n{"title": "Validation Failed",\n"detail": "Text cannot be blank",\n"status": 400,\n"timestamp": "..."}
+    deactivate Controller
+
+else #LightGreen Validation succeeds
+    Controller -> Service: calculateHighestFrequency(text)
+    activate Service
+
+    Service -> Service: Parse text and extract words\nusing regex pattern
+    Service -> Service: Count word frequencies\nusing HashMap
+    Service -> Service: Find maximum frequency
+
+    alt #PaleGreen Processing succeeds
+        Service --> Controller: 2
+        deactivate Service
+        Controller --> User: 200 OK\n{"data": 2}
+        deactivate Controller
+
+    else #LightCoral Unexpected error during processing
+        Service -> Service: Exception thrown
+        Service --> Controller: RuntimeException
+        deactivate Service
+        Controller -> ExceptionHandler: RuntimeException
+        activate ExceptionHandler
+        ExceptionHandler --> Controller: ProblemDetail\n(500 INTERNAL_SERVER_ERROR)
+        deactivate ExceptionHandler
+        Controller --> User: 500 Internal Server Error\n{"title": "Internal Server Error",\n"detail": "...",\n"status": 500}
+        deactivate Controller
+    end
+end
+
+== Endpoint 2: Get Word Frequency ==
+
+User -> Controller: POST /api/word-frequency/word\n{"text": "The sun shines...",\n"word": "the"}
+activate Controller
+
+Controller -> Controller: Validate request\n@Valid @NotBlank (text & word)
+
+alt #LightCoral Validation fails (blank word)
+    Controller -> ExceptionHandler: MethodArgumentNotValidException
+    activate ExceptionHandler
+    ExceptionHandler -> ExceptionHandler: Extract validation errors
+    ExceptionHandler --> Controller: ProblemDetail\n(400 BAD_REQUEST)
+    deactivate ExceptionHandler
+    Controller --> User: 400 Bad Request\n{"title": "Validation Failed",\n"detail": "Word cannot be blank",\n"status": 400}
+    deactivate Controller
+
+else #LightGreen Validation succeeds
+    Controller -> Service: calculateFrequencyForWord(text, word)
+    activate Service
+
+    Service -> Service: Parse text and extract words
+    Service -> Service: Convert search word to lowercase
+    Service -> Service: Count occurrences of word\n(case-insensitive)
+
+    alt #PaleGreen Word found in text
+        Service --> Controller: 2
+        deactivate Service
+        Controller --> User: 200 OK\n{"data": 2}
+        deactivate Controller
+
+    else #LightBlue Word not found
+        Service --> Controller: 0
+        deactivate Service
+        Controller --> User: 200 OK\n{"data": 0}
+        deactivate Controller
+    end
+end
+
+== Endpoint 3: Get Most Frequent N Words ==
+
+User -> Controller: POST /api/word-frequency/top-words\n{"text": "The sun shines...",\n"topCount": 3}
+activate Controller
+
+Controller -> Controller: Validate request\n@Valid @NotBlank @NotNull @Min(1)
+
+alt #LightCoral Validation fails (topCount < 1)
+    Controller -> ExceptionHandler: MethodArgumentNotValidException
+    activate ExceptionHandler
+    ExceptionHandler -> ExceptionHandler: Extract validation errors
+    ExceptionHandler --> Controller: ProblemDetail\n(400 BAD_REQUEST)
+    deactivate ExceptionHandler
+    Controller --> User: 400 Bad Request\n{"title": "Validation Failed",\n"detail": "N must be at least 1",\n"status": 400}
+    deactivate Controller
+
+else #LightGreen Validation succeeds
+    Controller -> Service: calculateMostFrequentNWords(text, n)
+    activate Service
+
+    Service -> Service: Parse text and extract words
+    Service -> Service: Count all word frequencies\nusing HashMap
+    Service -> Service: Sort by frequency (desc)\nthen alphabetically (asc)
+    Service -> Service: Take top N words
+
+    alt #PaleGreen Processing succeeds
+        Service --> Controller: List<WordFrequency>\n[{word:"the",frequency:2},\n{word:"lake",frequency:1}]
+        deactivate Service
+        Controller --> User: 200 OK\n{"data": [{word:"the",frequency:2},\n{word:"lake",frequency:1}]}
+        deactivate Controller
+
+    else #LightCoral Unexpected error during processing
+        Service -> Service: Exception thrown
+        Service --> Controller: RuntimeException
+        deactivate Service
+        Controller -> ExceptionHandler: RuntimeException
+        activate ExceptionHandler
+        ExceptionHandler --> Controller: ProblemDetail\n(500 INTERNAL_SERVER_ERROR)
+        deactivate ExceptionHandler
+        Controller --> User: 500 Internal Server Error\n{"title": "Internal Server Error",\n"status": 500}
+        deactivate Controller
+    end
+end
+
+
+@enduml

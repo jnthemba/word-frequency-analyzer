@@ -1,25 +1,113 @@
 package com.anva.tech.word_frequency_analyzer.service;
 
-
+import com.anva.tech.word_frequency_analyzer.config.RegexProvider;
 import com.anva.tech.word_frequency_analyzer.domain.WordFrequency;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
 
 @ExtendWith(MockitoExtension.class)
 class WordFrequencyAnalyzerTest {
+
+    @Mock
+    RegexProvider regexProvider;
 
     private WordFrequencyAnalyzer wordFrequencyAnalyzer;
 
     @BeforeEach
     void setUp() {
-        wordFrequencyAnalyzer = new WordFrequencyAnalyzerImpl();
+        lenient().when(regexProvider.getWordPattern()).thenReturn("\\p{L}+");
+        wordFrequencyAnalyzer = new WordFrequencyAnalyzerImpl(regexProvider);
+    }
+
+    // ========== Method Sources for Parameterized Tests ==========
+
+    private static Stream<Arguments> provideRegexPatternsForHighestFrequency() {
+        return Stream.of(
+                Arguments.of("\\p{L}+", "The Pin ball has a pin and a PIN.", 3, "Unicode letters pattern"),
+                Arguments.of("[a-zA-Z]+", "The Pin ball has a pin and a PIN.", 3, "ASCII letters pattern"),
+                Arguments.of("[\\w]+", "The Pin ball has a pin and a PIN.", 3, "Word characters pattern"),
+                Arguments.of("\\p{L}+", "björn åsa björn", 2, "Unicode with Swedish characters"),
+                Arguments.of("[a-zA-Z]+", "test123test", 2, "ASCII pattern treats digits as separators")
+        );
+    }
+
+    private static Stream<Arguments> provideRegexPatternsForFrequencyForWord() {
+        return Stream.of(
+                Arguments.of("\\p{L}+", "The Pin ball has a pin and a PIN.", "pin", 3, "Unicode letters pattern"),
+                Arguments.of("[a-zA-Z]+", "The Pin ball has a pin and a PIN.", "pin", 3, "ASCII letters pattern"),
+                Arguments.of("[\\w]+", "The Pin ball has a pin and a PIN.", "pin", 3, "Word characters pattern"),
+                Arguments.of("\\p{L}+", "björn åsa björn", "björn", 2, "Unicode with Swedish characters"),
+                Arguments.of("[a-zA-Z]+", "björn åsa björn", "björn", 0, "ASCII fails on Swedish characters"),
+                Arguments.of("\\p{L}+", "The Spin ball has a pin.", "pin", 1, "Does not count subwords")
+        );
+    }
+
+    private static Stream<Arguments> provideRegexPatternsForMostFrequentNWords() {
+        return Stream.of(
+                Arguments.of("\\p{L}+", "pin ball pin ball pin", 2, "Unicode letters pattern"),
+                Arguments.of("[a-zA-Z]+", "pin ball pin ball pin", 2, "ASCII letters pattern"),
+                Arguments.of("[\\w]+", "pin ball pin ball pin", 2, "Word characters pattern"),
+                Arguments.of("\\p{L}+", "björn åsa björn åsa björn", 2, "Unicode with Swedish characters"),
+                Arguments.of("[a-zA-Z]+", "test data test data test", 2, "ASCII pattern")
+        );
+    }
+
+    // ========== Parameterized Tests for calculateHighestFrequency ==========
+
+    @ParameterizedTest(name = "[{index}] {3}: pattern={0}, text={1}, expected={2}")
+    @MethodSource("provideRegexPatternsForHighestFrequency")
+    @DisplayName("calculateHighestFrequency with different regex patterns")
+    void testCalculateHighestFrequency_withDifferentPatterns(String pattern, String text, int expectedFrequency, String description) {
+        Mockito.when(regexProvider.getWordPattern()).thenReturn(pattern);
+        wordFrequencyAnalyzer = new WordFrequencyAnalyzerImpl(regexProvider);
+
+        int wordFrequency = wordFrequencyAnalyzer.calculateHighestFrequency(text);
+
+        assertThat(wordFrequency).isEqualTo(expectedFrequency);
+    }
+
+    // ========== Parameterized Tests for calculateFrequencyForWord ==========
+
+    @ParameterizedTest(name = "[{index}] {4}: pattern={0}, word={2}, expected={3}")
+    @MethodSource("provideRegexPatternsForFrequencyForWord")
+    @DisplayName("calculateFrequencyForWord with different regex patterns")
+    void testCalculateFrequencyForWord_withDifferentPatterns(String pattern, String text, String word, int expectedFrequency, String description) {
+        Mockito.when(regexProvider.getWordPattern()).thenReturn(pattern);
+        wordFrequencyAnalyzer = new WordFrequencyAnalyzerImpl(regexProvider);
+
+        int wordFrequency = wordFrequencyAnalyzer.calculateFrequencyForWord(text, word);
+
+        assertThat(wordFrequency).isEqualTo(expectedFrequency);
+    }
+
+    // ========== Parameterized Tests for calculateMostFrequentNWords ==========
+
+    @ParameterizedTest(name = "[{index}] {3}: pattern={0}, topCount={2}")
+    @MethodSource("provideRegexPatternsForMostFrequentNWords")
+    @DisplayName("calculateMostFrequentNWords with different regex patterns")
+    void testCalculateMostFrequentNWords_withDifferentPatterns(String pattern, String text, int n, String description) {
+        Mockito.when(regexProvider.getWordPattern()).thenReturn(pattern);
+        wordFrequencyAnalyzer = new WordFrequencyAnalyzerImpl(regexProvider);
+
+        List<WordFrequency> wordFrequency = wordFrequencyAnalyzer.calculateMostFrequentNWords(text, n);
+
+        assertThat(wordFrequency).hasSizeGreaterThanOrEqualTo(1);
+        assertThat(wordFrequency.size()).isLessThanOrEqualTo(n);
     }
 
     // ========== calculateHighestFrequency Tests ==========
@@ -71,7 +159,7 @@ class WordFrequencyAnalyzerTest {
         int expectedFrequency = 1;
         int wordFrequency = wordFrequencyAnalyzer.calculateHighestFrequency(text);
 
-        assertThat(wordFrequency).isEqualTo(1);
+        assertThat(wordFrequency).isEqualTo(expectedFrequency);
     }
 
     @Test
@@ -170,7 +258,7 @@ class WordFrequencyAnalyzerTest {
     }
 
     @Test
-    void testCalculateMostFrequentNWords_sameNumberOfFrequencys() {
+    void testCalculateMostFrequentNWords_sameNumberOfFrequencies() {
         String text = "Pitch the ball towards the ball pitch";
         int n = 2;
 
@@ -181,6 +269,16 @@ class WordFrequencyAnalyzerTest {
         assertThat(wordFrequency.get(0).getFrequency()).isEqualTo(2);
         assertThat(wordFrequency.get(1).getWord()).isEqualTo("pitch");
         assertThat(wordFrequency.get(1).getFrequency()).isEqualTo(2);
+    }
+
+    @Test
+    void testCalculateMostFrequentNWords_topCountGreaterThanTextLength() {
+        String text = "Pitch the ball towards the ball pitch";
+        int n = 100;
+
+        assertThatThrownBy(() -> wordFrequencyAnalyzer.calculateMostFrequentNWords(text, n))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("topCount cannot be greater than text length");
     }
 
     @Test

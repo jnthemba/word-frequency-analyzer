@@ -1,0 +1,2 @@
+## Integration Test Configuration
+spring.application.name=word-frequency-analyzer-itest

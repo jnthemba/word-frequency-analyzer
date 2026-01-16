@@ -296,11 +296,12 @@ class WordFrequencyAnalyzerTest {
         String text = textBuilder.toString();
         int n = 6;
 
+        long startTime = System.nanoTime();
         List<WordFrequency> wordFrequency = wordFrequencyAnalyzer.calculateMostFrequentNWords(text, n);
+        long durationMs = (System.nanoTime() - startTime) / 1_000_000;
 
+        assertThat(durationMs).isLessThan(5000);
         assertThat(wordFrequency).hasSize(6);
-        System.out.println(wordFrequency);
-
 
         // Each word should appear approximately 1,000,000 / 6 times
         assertThat(wordFrequency.getFirst().getFrequency()).isGreaterThan(150_000);
@@ -329,8 +330,11 @@ class WordFrequencyAnalyzerTest {
         String text = textBuilder.toString();
         int n = 8;
 
+        long startTime = System.nanoTime();
         List<WordFrequency> wordFrequency = wordFrequencyAnalyzer.calculateMostFrequentNWords(text, n);
+        long durationMs = (System.nanoTime() - startTime) / 1_000_000;
 
+        assertThat(durationMs).isLessThan(5000);
         assertThat(wordFrequency).hasSize(8);
 
         // All words appear exactly 50,000 times, so they should be sorted alphabetically
@@ -343,8 +347,6 @@ class WordFrequencyAnalyzerTest {
                 .extracting(WordFrequency::getFrequency)
                 .containsOnly(50_000);
     }
-
-
 
     @Test
     @DisplayName("Swedish letters (å, ä, ö)")

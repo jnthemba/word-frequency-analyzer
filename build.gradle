@@ -24,6 +24,26 @@ repositories {
 	mavenCentral()
 }
 
+// Configure integration test source set
+sourceSets {
+	itest {
+		java {
+			srcDir 'src/itest/java'
+		}
+		resources {
+			srcDir 'src/itest/resources'
+		}
+		compileClasspath += sourceSets.main.output + sourceSets.test.output
+		runtimeClasspath += sourceSets.main.output + sourceSets.test.output
+	}
+}
+
+
+configurations {
+	itestImplementation.extendsFrom testImplementation
+	itestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
 dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-web'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
@@ -32,8 +52,30 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+	// RestAssured for integration tests
+	itestImplementation 'io.rest-assured:rest-assured:6.0.0'
+	itestImplementation 'io.rest-assured:json-path:6.0.0'
+	itestImplementation 'io.rest-assured:xml-path:6.0.0'
 }
 
 tasks.named('test') {
 	useJUnitPlatform()
+}
+
+tasks.named('processItestResources') {
+	duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+
+// Integration test task
+tasks.register('itest', Test) {
+	description = 'Runs integration tests.'
+	group = 'verification'
+
+	testClassesDirs = sourceSets.itest.output.classesDirs
+	classpath = sourceSets.itest.runtimeClasspath
+
+	useJUnitPlatform()
+
+	shouldRunAfter test
 }

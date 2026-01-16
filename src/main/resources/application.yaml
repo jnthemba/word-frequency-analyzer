@@ -1,3 +1,7 @@
 spring:
   application:
     name: word-frequency-analyzer
+
+word:
+  analyzer:
+    word-pattern: "[A-Za-z]+"
